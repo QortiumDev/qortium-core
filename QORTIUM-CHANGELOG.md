@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump io.netty:netty-bom from 4.2.18.Final to 4.2.19.Final
+
+2026-12-13
+
+Align the Netty networking libraries at 4.2.19.Final, including the transport
+used for gRPC connections.
+
 ### chore(deps): bump google/osv-scanner-action from 2.7.0 to 2.7.1
 
 2026-12-13
