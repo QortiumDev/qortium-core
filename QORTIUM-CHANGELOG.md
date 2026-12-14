@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump io.github.java-diff-utils:java-diff-utils from 4.17 to 4.18
+
+2026-12-13
+
+Update the library Core uses to compare and patch text to 4.18. This includes
+text changes stored with QDN data.
+
 ### chore(deps-dev): bump org.codehaus.mojo:versions-maven-plugin from 2.22.0 to 2.23.0
 
 2026-12-13
