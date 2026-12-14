@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump com.fasterxml.jackson:jackson-bom from 2.22.3 to 2.22.4
+
+2026-12-13
+
+Update the Jackson libraries together to 2.22.4 so Core uses the same patch
+version throughout when reading and writing JSON.
+
 ### Keep reward bundle identity tests away from epoch deadlines
 
 2026-10-30
