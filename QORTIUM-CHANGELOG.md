@@ -34,6 +34,55 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump github/codeql-action from 4.39.1 to 4.39.5
+
+2026-12-13
+
+Update the CodeQL report uploader to 4.39.5 for both scheduled and pull
+request dependency scans.
+
+### chore(deps): bump io.netty:netty-bom from 4.2.18.Final to 4.2.19.Final
+
+2026-12-13
+
+Align the Netty networking libraries at 4.2.19.Final, including the transport
+used for gRPC connections.
+
+### chore(deps): bump google/osv-scanner-action from 2.7.0 to 2.7.1
+
+2026-12-13
+
+Use OSV Scanner 2.7.1 for both pull request and scheduled dependency checks
+and the matching reports.
+
+### chore(deps-dev): bump org.apache.maven.plugins:maven-surefire-plugin from 3.6.0 to 3.6.1
+
+2026-12-13
+
+Run Core’s automated tests with Maven Surefire 3.6.1. This changes how the
+build runs tests without changing the installed application.
+
+### chore(deps): bump io.github.java-diff-utils:java-diff-utils from 4.17 to 4.18
+
+2026-12-13
+
+Update the library Core uses to compare and patch text to 4.18. This includes
+text changes stored with QDN data.
+
+### chore(deps-dev): bump org.codehaus.mojo:versions-maven-plugin from 2.22.0 to 2.23.0
+
+2026-12-13
+
+Update the tool that checks for newer versions of Core’s dependencies to
+2.23.0. This changes maintenance tooling only.
+
+### chore(deps): bump com.fasterxml.jackson:jackson-bom from 2.22.3 to 2.22.4
+
+2026-12-13
+
+Update the Jackson libraries together to 2.22.4 so Core uses the same patch
+version throughout when reading and writing JSON.
+
 ### Keep reward bundle identity tests away from epoch deadlines
 
 2026-10-30

@@ -52,8 +52,8 @@
 		<homoglyph.version>1.2.1</homoglyph.version>
 		<hsqldb.version>2.7.4</hsqldb.version>
 		<icu4j.version>78.3</icu4j.version>
-		<java-diff-utils.version>4.17</java-diff-utils.version>
-		<jackson.version>2.22.3</jackson.version>
+		<java-diff-utils.version>4.18</java-diff-utils.version>
+		<jackson.version>2.22.4</jackson.version>
 		<jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
 		<jacoco.minimum.branch.coverage>0.35</jacoco.minimum.branch.coverage>
 		<jacoco.minimum.instruction.coverage>0.50</jacoco.minimum.instruction.coverage>
@@ -73,13 +73,13 @@
 		<maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
 		<maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
 		<maven-package-info-plugin.version>1.1.0</maven-package-info-plugin.version>
-		<versions-maven-plugin.version>2.22.0</versions-maven-plugin.version>
+		<versions-maven-plugin.version>2.23.0</versions-maven-plugin.version>
 		<maven-reproducible-build-plugin.version>0.17</maven-reproducible-build-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
 		<maven-shade-plugin.version>3.6.2</maven-shade-plugin.version>
 		<maven-install-plugin.version>3.2.0</maven-install-plugin.version>
-		<maven-surefire-plugin.version>3.6.0</maven-surefire-plugin.version>
-		<netty.version>4.2.18.Final</netty.version>
+		<maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
+		<netty.version>4.2.19.Final</netty.version>
 		<os-maven-plugin.version>1.7.1</os-maven-plugin.version>
 		<protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
 		<!-- Toolchain versions used for code generation -->
