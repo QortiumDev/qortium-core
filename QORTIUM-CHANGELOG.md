@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump google/osv-scanner-action from 2.7.0 to 2.7.1
+
+2026-12-13
+
+Use OSV Scanner 2.7.1 for both pull request and scheduled dependency checks
+and the matching reports.
+
 ### chore(deps-dev): bump org.apache.maven.plugins:maven-surefire-plugin from 3.6.0 to 3.6.1
 
 2026-12-13
