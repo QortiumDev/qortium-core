@@ -63,6 +63,15 @@ to find matches still check them even when the results omit those details.
 Align the Netty networking libraries at 4.2.19.Final, including the transport
 used for gRPC connections.
 
+### Let queued QDN downloads wait without using up retries
+
+2026-12-13
+
+While a QDN resource is being built, a download now pauses between checks.
+Only attempts to load missing data count toward the retry limit. Waiting
+and retries share a one-minute budget. A load already in progress keeps its
+own timeouts.
+
 ### chore(deps): bump google/osv-scanner-action from 2.7.0 to 2.7.1
 
 2026-12-13
