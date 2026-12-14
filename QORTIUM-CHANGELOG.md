@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps-dev): bump org.apache.maven.plugins:maven-surefire-plugin from 3.6.0 to 3.6.1
+
+2026-12-13
+
+Run Core’s automated tests with Maven Surefire 3.6.1. This changes how the
+build runs tests without changing the installed application.
+
 ### chore(deps): bump io.github.java-diff-utils:java-diff-utils from 4.17 to 4.18
 
 2026-12-13
