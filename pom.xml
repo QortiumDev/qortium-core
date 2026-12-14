@@ -62,7 +62,7 @@
 		<jersey.version>2.48</jersey.version>
 		<jetty.version>12.1.14</jetty.version>
 		<json-simple.version>1.1.1</json-simple.version>
-		<json.version>20251224</json.version>
+		<json.version>20260719</json.version>
 		<jsoup.version>1.23.2</jsoup.version>
 		<junit-jupiter-engine.version>5.11.0-M2</junit-jupiter-engine.version>
 		<junit.version>4.13.2</junit.version>
