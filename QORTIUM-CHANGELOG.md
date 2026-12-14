@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### Update JSON-java to bound numeric input during parsing
+
+2026-12-13
+
+Use JSON-java 20260719 so processing unusually long numbers has a limit.
+This addresses the dependency warning from the full Core scan.
+
 ### chore(deps): bump github/codeql-action from 4.39.1 to 4.39.5
 
 2026-12-13
