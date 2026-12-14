@@ -34,12 +34,27 @@ own chain.
 
 ## Change Entries
 
+### Update JSON-java to bound numeric input during parsing
+
+2026-12-13
+
+Use JSON-java 20260719 so processing unusually long numbers has a limit.
+This addresses the dependency warning from the full Core scan.
+
 ### chore(deps): bump github/codeql-action from 4.39.1 to 4.39.5
 
 2026-12-13
 
 Update the CodeQL report uploader to 4.39.5 for both scheduled and pull
 request dependency scans.
+
+### Skip unused metadata in QDN searches
+
+2026-12-13
+
+When a search only needs names and basic resource details, the database can
+skip looking up titles, descriptions and tags. Searches that use these fields
+to find matches still check them even when the results omit those details.
 
 ### chore(deps): bump io.netty:netty-bom from 4.2.18.Final to 4.2.19.Final
 
