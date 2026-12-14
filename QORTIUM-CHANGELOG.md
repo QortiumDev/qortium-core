@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### chore(deps): bump github/codeql-action from 4.39.1 to 4.39.5
+
+2026-12-13
+
+Update the CodeQL report uploader to 4.39.5 for both scheduled and pull
+request dependency scans.
+
 ### chore(deps): bump io.netty:netty-bom from 4.2.18.Final to 4.2.19.Final
 
 2026-12-13
