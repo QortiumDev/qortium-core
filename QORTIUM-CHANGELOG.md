@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Refresh the reviewed Monero library and Linux native pin
+
+2026-12-25
+
+Move to monero-java 0.8.66 for wallet sync and checkpoint fixes. Verify the new Linux library against its own fingerprint, with the same platform restrictions and opt-in controls.
+
 ### Update dependency scanning and reporting to OSV 2.8.1
 
 2026-12-25
