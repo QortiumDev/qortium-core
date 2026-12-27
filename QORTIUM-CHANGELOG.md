@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Update the embedded Jetty server to 12.1.16
+
+2026-12-27
+
+Keep the HTTP server and WebSocket components on the same maintenance release for the Core API and gateway.
+
 ### Update JSON-java to bound numeric input during parsing
 
 2026-12-13
