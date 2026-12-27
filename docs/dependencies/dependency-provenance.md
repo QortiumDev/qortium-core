@@ -111,4 +111,8 @@ moving registered BTC-like coins and PirateChain onto shared static parameters.
 Qortium previously carried `com.dosse:WaifUPnP:1.3` in the local `lib/` Maven
 repository for automatic router port mapping. That inherited jar was replaced
 with the maintained Maven Central dependency `org.jupnp:org.jupnp`, so UPnP is
-no longer a locally vendored dependency.
+no longer a locally vendored dependency. Since jUPnP 4, the standalone Core also
+needs `org.jupnp:org.jupnp.transport.jetty12` at runtime. The shaded JAR must
+retain its service provider entry. The Jetty BOM keeps that transport on
+Core's HTTP client and server version. SLF4J 2 routes messages to Log4j
+through `log4j-slf4j2-impl`.

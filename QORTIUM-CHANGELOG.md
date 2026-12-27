@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Restore automatic router port mapping with jUPnP 4
+
+2026-12-27
+
+Core now starts router discovery with jUPnP 4.0.0 and uses the same Jetty and logging libraries as the rest of the app. With UPnP enabled, Core can again ask a compatible router to forward its two listening ports. When it shuts down, it only asks the router to remove mappings it successfully requested. The existing option to turn off UPnP still prevents discovery.
+
 ### Update the embedded Jetty server to 12.1.16
 
 2026-12-27

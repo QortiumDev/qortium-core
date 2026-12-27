@@ -2,6 +2,7 @@ package org.qortium.network.upnp;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.jupnp.DefaultUpnpServiceConfiguration;
 import org.jupnp.UpnpService;
 import org.jupnp.UpnpServiceImpl;
 import org.jupnp.controlpoint.ActionCallback;
@@ -84,8 +85,13 @@ public class JupnpPortMapper implements PortMapper {
 	@Override
 	public void closeTcpPort(int port) {
 		synchronized (this.lock) {
-			if (this.upnpService == null && !this.mappedTcpPorts.contains(port))
+			// A shared service may have succeeded for only one listener. Never
+			// delete a mapping the router refused to create for this process.
+			if (!this.mappedTcpPorts.contains(port)) {
+				if (this.mappedTcpPorts.isEmpty())
+					this.close();
 				return;
+			}
 		}
 
 		try {
@@ -150,11 +156,23 @@ public class JupnpPortMapper implements PortMapper {
 		return null;
 	}
 
+	// Standalone Core has no OSGi container to inject the configuration.
+	static UpnpService createService() {
+		return new UpnpServiceImpl(new DefaultUpnpServiceConfiguration());
+	}
+
 	private UpnpService getUpnpService() {
 		synchronized (this.lock) {
 			if (this.upnpService == null) {
-				this.upnpService = new UpnpServiceImpl();
-				this.upnpService.startup();
+				UpnpService service = createService();
+				try {
+					service.startup();
+				} catch (RuntimeException e) {
+					// Before startup completes, shutdown() skips executor cleanup.
+					service.getConfiguration().shutdown();
+					throw e;
+				}
+				this.upnpService = service;
 			}
 
 			return this.upnpService;
@@ -189,15 +207,7 @@ public class JupnpPortMapper implements PortMapper {
 		if (actionInvocation == null)
 			return false;
 
-		actionInvocation.setInput("NewRemoteHost", "");
-		actionInvocation.setInput("NewExternalPort", port);
-		actionInvocation.setInput("NewProtocol", PROTOCOL_TCP);
-		actionInvocation.setInput("NewInternalPort", port);
-		actionInvocation.setInput("NewInternalClient", internalAddress);
-		actionInvocation.setInput("NewEnabled", true);
-		actionInvocation.setInput("NewPortMappingDescription", description);
-		actionInvocation.setInput("NewLeaseDuration", 0);
-
+		setAddMappingInputs(actionInvocation, port, internalAddress, description);
 		return this.executeAction(actionInvocation).isSuccess();
 	}
 
@@ -206,11 +216,25 @@ public class JupnpPortMapper implements PortMapper {
 		if (actionInvocation == null)
 			return false;
 
-		actionInvocation.setInput("NewRemoteHost", "");
-		actionInvocation.setInput("NewExternalPort", port);
-		actionInvocation.setInput("NewProtocol", PROTOCOL_TCP);
-
+		setMappingKey(actionInvocation, port);
 		return this.executeAction(actionInvocation).isSuccess();
+	}
+
+	// Pass decimal text so jUPnP applies the gateway's declared UPnP types
+	// (usually ui2 for ports and ui4 for leases). A boxed Integer fails validation.
+	static void setMappingKey(ActionInvocation<?> action, int port) {
+		action.setInput("NewRemoteHost", "");
+		action.setInput("NewExternalPort", Integer.toString(port));
+		action.setInput("NewProtocol", PROTOCOL_TCP);
+	}
+
+	static void setAddMappingInputs(ActionInvocation<?> action, int port, String internalAddress, String description) {
+		setMappingKey(action, port);
+		action.setInput("NewInternalPort", Integer.toString(port));
+		action.setInput("NewInternalClient", internalAddress);
+		action.setInput("NewEnabled", true);
+		action.setInput("NewPortMappingDescription", description);
+		action.setInput("NewLeaseDuration", "0");
 	}
 
 	private Optional<InetAddress> getExternalAddress(RemoteService service) throws InterruptedException {

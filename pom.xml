@@ -91,15 +91,28 @@
 		<protobuf.version>3.25.9</protobuf.version>
 		<replacer.version>1.5.3</replacer.version>
 		<simplemagic.version>1.17</simplemagic.version>
-		<slf4j.version>1.7.36</slf4j.version>
+		<slf4j.version>2.0.20</slf4j.version>
 		<swagger-api.version>2.2.55</swagger-api.version>
 		<swagger-ui.version>5.32.15</swagger-ui.version>
 		<tika-core.version>3.3.2</tika-core.version>
-		<jupnp.version>3.0.5</jupnp.version>
+		<jupnp.version>4.0.0</jupnp.version>
 		<xz.version>1.12</xz.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
+			<!-- Keep the UPnP transport on the same Jetty and logging API as Core. -->
+			<dependency>
+				<groupId>org.eclipse.jetty</groupId>
+				<artifactId>jetty-bom</artifactId>
+				<version>${jetty.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.slf4j</groupId>
+				<artifactId>slf4j-api</artifactId>
+				<version>${slf4j.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>io.netty</groupId>
 				<artifactId>netty-bom</artifactId>
@@ -614,6 +627,13 @@
 			<artifactId>org.jupnp</artifactId>
 			<version>${jupnp.version}</version>
 		</dependency>
+		<!-- jUPnP 4 discovers its HTTP transport via ServiceLoader at runtime. -->
+		<dependency>
+			<groupId>org.jupnp</groupId>
+			<artifactId>org.jupnp.transport.jetty12</artifactId>
+			<version>${jupnp.version}</version>
+			<scope>runtime</scope>
+		</dependency>
 		<!-- Linux StatusNotifierItem/AppIndicator tray support -->
 		<dependency>
 			<groupId>com.github.hypfvieh</groupId>
@@ -739,7 +759,7 @@
 		<!-- redirect slf4j to log4j2 -->
 		<dependency>
 			<groupId>org.apache.logging.log4j</groupId>
-			<artifactId>log4j-slf4j-impl</artifactId>
+			<artifactId>log4j-slf4j2-impl</artifactId>
 			<version>${log4j.version}</version>
 		</dependency>
 		<!-- redirect java.utils.logging to log4j2 -->
@@ -752,7 +772,6 @@
 		<dependency>
 			<groupId>org.slf4j</groupId>
 			<artifactId>slf4j-api</artifactId>
-			<version>${slf4j.version}</version>
 		</dependency>
 		<!-- Unicode homoglyph utilities -->
 		<dependency>
