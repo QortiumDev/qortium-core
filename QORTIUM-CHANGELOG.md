@@ -34,6 +34,16 @@ own chain.
 
 ## Change Entries
 
+### Ask before forwarding incoming connections
+
+2026-12-27
+
+Core now waits for your confirmation before asking a router to forward either peer port.
+This includes upgrades where automatic forwarding was already selected. The choice
+applies to the current settings file and the two ports you reviewed. Changing ports,
+resetting the setting or turning it off requires a new confirmation. I2P-only operation
+never asks for a direct port. Operators without Home can use the local admin API.
+
 ### Restore automatic router port mapping with jUPnP 4
 
 2026-12-27

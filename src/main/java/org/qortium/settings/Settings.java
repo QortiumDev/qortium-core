@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.xml.bind.JAXBContext;
 import javax.xml.bind.JAXBException;
@@ -309,6 +310,17 @@ public class Settings {
 	private Integer listenDataPort;
 	/** Whether to attempt to open the listen port via UPnP */
 	private boolean uPnPEnabled = true;
+
+	// Stored only in the operator's local JSON. Never exposed as a writable setting or
+	// echoed by GET /admin/settings. The review ID is short-lived and never persisted.
+	@XmlReadOnly
+	@Schema(hidden = true)
+	private String uPnPConfirmedFor;
+
+	@XmlTransient
+	private boolean upnpConfirmed;
+	@XmlTransient
+	private final String upnpReviewId = UUID.randomUUID().toString();
 	/** Minimum number of peers to allow block minting / synchronization. */
 	private int minBlockchainPeers = 3;
 	/** Target number of outbound connections to peers we should make. */
@@ -1343,6 +1355,26 @@ public class Settings {
 		} while (settings.userPath != null);
 
 		settings = prepareLoadedSettings(settings, path);
+		if (settings.uPnPConfirmedFor != null) {
+			try {
+				LinkedHashMap<String, Object> raw = readSettingsMap(settingsPath);
+				settings.verifyPortConfirmation(settingsPath, raw);
+				// Direct JAR launches bypass MergeSettings. Retire a stale local grant
+				// after a manual reset, disable or port edit, before it can be reused.
+				if (!settings.upnpConfirmed && raw.containsKey("uPnPConfirmedFor")) {
+					Path target = settingsPath.toRealPath();
+					raw.remove("uPnPConfirmedFor");
+					Path temp = writeTempSettings(target, raw);
+					try {
+						replaceSettingsFile(temp, target);
+					} finally {
+						Files.deleteIfExists(temp);
+					}
+				}
+			} catch (IOException e) {
+				throw new IllegalStateException("Cannot verify local UPnP confirmation", e);
+			}
+		}
 
 		// Successfully read settings now in effect
 		instance = settings;
@@ -1433,7 +1465,54 @@ public class Settings {
 		return settings;
 	}
 
+	/** Bind the record to the resolved local profile and exact TCP pair, including custom ports.
+	 * This is a scope identifier, not authentication. Editing the settings file requires local trust. */
+	private String portScope(Path file) {
+		String location = file.toAbsolutePath().normalize().toString();
+		return "tcp-v1:" + UUID.nameUUIDFromBytes(location.getBytes(StandardCharsets.UTF_8))
+				+ ":" + getListenPort() + ":" + getQDNListenPort();
+	}
+
+	private void verifyPortConfirmation(Path file, Map<String, Object> raw) {
+		upnpConfirmed = uPnPEnabled && Boolean.TRUE.equals(raw.get("uPnPEnabled"))
+				&& portScope(file).equals(uPnPConfirmedFor);
+	}
+
+	/** Both listener startup paths must use this gate, including direct JAR launches. */
+	public boolean shouldMapPorts() {
+		return uPnPEnabled && upnpConfirmed && isIPAllowed();
+	}
+
+	public static synchronized UpnpReview reviewPortMapping() {
+		Settings settings = getInstance();
+		boolean restart = !Collections.disjoint(pendingRestartSettings,
+				List.of("uPnPEnabled", "allowedTransports", "listenPort", "listenDataPort"));
+		return new UpnpReview(settings, settings.upnpReviewId, settings.upnpConfirmed, restart);
+	}
+
+	/** An ordinary preference write, even true, can never create this separate authorization. */
+	public static synchronized SettingsUpdateResult decidePortMapping(String json) throws IOException {
+		Settings settings = getInstance();
+		Map<String, Object> request = parseSettingsPatch(json);
+		if (request == null || !request.keySet().equals(Set.of("reviewId", "decision", "peerPort", "dataPort"))
+				|| !settings.upnpReviewId.equals(request.get("reviewId"))
+				|| !Integer.valueOf(settings.getListenPort()).equals(request.get("peerPort"))
+				|| !Integer.valueOf(settings.getQDNListenPort()).equals(request.get("dataPort")))
+			throw new IllegalArgumentException("Review the current Core profile and both TCP ports first");
+
+		boolean confirm = "confirm".equals(request.get("decision"));
+		if (!confirm && !"disable".equals(request.get("decision")))
+			throw new IllegalArgumentException("Choose confirm or disable");
+		if (confirm && !settings.isIPAllowed())
+			throw new IllegalArgumentException("Direct IP is disabled");
+		return savePatch("{\"uPnPEnabled\":" + confirm + "}", confirm, true);
+	}
+
 	public static synchronized SettingsUpdateResult updateAndSave(String patchJson) throws IOException {
+		return savePatch(patchJson, false, false);
+	}
+
+	private static SettingsUpdateResult savePatch(String patchJson, boolean confirmPorts, boolean reviewed) throws IOException {
 		Settings settings = getInstance();
 		if (activeSettingsPath == null)
 			throw new IllegalStateException("Active settings file is unknown");
@@ -1446,6 +1525,16 @@ public class Settings {
 			return result;
 
 		LinkedHashMap<String, Object> mergedSettings = readSettingsMap(activeSettingsPath);
+		if (reviewed) {
+			Settings disk = prepareLoadedSettings(unmarshalSettings(activeSettingsPath), settings.userPath);
+			disk.verifyPortConfirmation(activeSettingsPath, mergedSettings);
+			if (mergedSettings.get("userPath") != null || disk.getListenPort() != settings.getListenPort()
+					|| disk.getQDNListenPort() != settings.getQDNListenPort()
+					|| disk.isIPAllowed() != settings.isIPAllowed() || disk.uPnPEnabled != settings.uPnPEnabled
+					|| disk.upnpConfirmed != settings.upnpConfirmed)
+				throw new IllegalArgumentException("Core settings changed. Reload before reviewing UPnP.");
+		}
+		boolean hadExplicitPreference = Boolean.TRUE.equals(mergedSettings.get("uPnPEnabled"));
 		LinkedHashSet<String> updated = new LinkedHashSet<>();
 		LinkedHashSet<String> removed = new LinkedHashSet<>();
 		LinkedHashSet<String> restartRequired = new LinkedHashSet<>();
@@ -1470,6 +1559,14 @@ public class Settings {
 				restartRequired.add(settingName);
 		}
 
+		if (confirmPorts) {
+			mergedSettings.put("uPnPConfirmedFor", settings.portScope(activeSettingsPath));
+		} else if (!hadExplicitPreference || !Boolean.TRUE.equals(mergedSettings.get("uPnPEnabled"))
+				|| (patch.containsKey("listenPort") && !Objects.equals(patch.get("listenPort"), settings.getListenPort()))
+				|| (patch.containsKey("listenDataPort") && !Objects.equals(patch.get("listenDataPort"), settings.getQDNListenPort()))) {
+			mergedSettings.remove("uPnPConfirmedFor");
+		}
+
 		// Writing the clear setting name is also the explicit migration action.
 		if (patch.containsKey("maxDataPeerIdleTime")
 				&& mergedSettings.remove("maxDataPeerConnectionTime") != null)
@@ -1484,6 +1581,7 @@ public class Settings {
 				throw new IllegalArgumentException("Invalid settings patch: " + e.getMessage(), e);
 			}
 
+			validatedSettings.verifyPortConfirmation(activeSettingsPath, mergedSettings);
 			replaceSettingsFile(tempSettingsPath, activeSettingsPath);
 			tempSettingsPath = null;
 
@@ -1526,6 +1624,7 @@ public class Settings {
 		Path tempSettingsPath = writeTempSettings(activeSettingsPath, mergedSettings);
 		try {
 			Settings validatedSettings = prepareLoadedSettings(unmarshalSettings(tempSettingsPath), settings.userPath);
+			validatedSettings.verifyPortConfirmation(activeSettingsPath, mergedSettings);
 			replaceSettingsFile(tempSettingsPath, activeSettingsPath);
 			tempSettingsPath = null;
 

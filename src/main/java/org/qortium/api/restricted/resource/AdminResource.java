@@ -46,6 +46,8 @@ import org.qortium.repository.RepositoryFactory;
 import org.qortium.repository.RepositoryManager;
 import org.qortium.repository.hsqldb.HSQLDBRepositoryFactory;
 import org.qortium.settings.Settings;
+import org.qortium.settings.UpnpReview;
+import org.qortium.network.NetworkData;
 import org.qortium.data.system.SystemInfo;
 import org.qortium.utils.Base58;
 import org.qortium.utils.NTP;
@@ -344,6 +346,38 @@ public class AdminResource {
 		NodeStatus nodeStatus = new NodeStatus();
 
 		return nodeStatus;
+	}
+
+	@GET
+	@Path("/upnp")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Operation(summary = "Review this profile's TCP ports, UPnP choice and current mapping results")
+	@SecurityRequirement(name = "apiKey")
+	public UpnpReview reviewUpnp(@HeaderParam(Security.API_KEY_HEADER) String apiKey) {
+		Security.requireLoopbackRequest(request);
+		Security.checkApiCallAllowed(request, apiKey);
+		UpnpReview review = Settings.reviewPortMapping();
+		review.peerMapped = Network.getInstance().isPortMapped();
+		review.dataMapped = NetworkData.getInstance().isPortMapped();
+		return review;
+	}
+
+	@POST
+	@Path("/upnp")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Consumes(MediaType.APPLICATION_JSON)
+	@Operation(summary = "Confirm both reviewed ports or disable UPnP for this profile on restart")
+	@SecurityRequirement(name = "apiKey")
+	public Settings.SettingsUpdateResult decideUpnp(@HeaderParam(Security.API_KEY_HEADER) String apiKey, String decision) {
+		Security.requireLoopbackRequest(request);
+		Security.checkApiCallAllowed(request, apiKey);
+		try {
+			return Settings.decidePortMapping(decision);
+		} catch (IllegalArgumentException e) {
+			throw ApiExceptionFactory.INSTANCE.createCustomException(request, ApiError.INVALID_CRITERIA, e.getMessage());
+		} catch (IOException e) {
+			throw ApiExceptionFactory.INSTANCE.createException(request, ApiError.REPOSITORY_ISSUE, e);
+		}
 	}
 
 	@GET

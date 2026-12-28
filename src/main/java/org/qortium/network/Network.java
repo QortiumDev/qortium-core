@@ -265,21 +265,22 @@ public class Network {
 
     public void start() throws IOException, DataException {
         // Grab P2P port from settings
-        int listenPort = Settings.getInstance().getListenPort();
+        Settings startup = Settings.getInstance();
+        int listenPort = startup.getListenPort();
 
         // Grab P2P bind addresses from settings
         List<String> bindAddresses = new ArrayList<>();
-        if (Settings.getInstance().getBindAddress() != null) {
-            bindAddresses.add(Settings.getInstance().getBindAddress());
+        if (startup.getBindAddress() != null) {
+            bindAddresses.add(startup.getBindAddress());
         }
-        if (Settings.getInstance().getBindAddressFallback() != null) {
-            bindAddresses.add(Settings.getInstance().getBindAddressFallback());
+        if (startup.getBindAddressFallback() != null) {
+            bindAddresses.add(startup.getBindAddressFallback());
         }
 
         // The channel selector is always needed (the I2P inbound forward listener also registers on it).
         channelSelector = Selector.open();
 
-        if (Settings.getInstance().isIPAllowed()) {
+        if (startup.isIPAllowed()) {
             for (int i=0; i<bindAddresses.size(); i++) {
                 try {
                     String testBindAddress = bindAddresses.get(i);
@@ -339,21 +340,20 @@ public class Network {
         }
 
         // Attempt to set up UPnP for P2P. All errors are ignored.
-        int networkPort = Settings.getInstance().getListenPort();
-        if (Settings.getInstance().isUPnPEnabled() && Settings.getInstance().isIPAllowed()) {
-            PortMappingResult portMappingResult = PortMapperFactory.getInstance().openTcpPort(networkPort, "Qortium P2P");
+        if (startup.shouldMapPorts()) {
+            PortMappingResult portMappingResult = PortMapperFactory.getInstance().openTcpPort(listenPort, "Qortium P2P");
             if (portMappingResult.isMapped()) {
                 this.inboundReachability.setPortMapped(true);
                 portMappingResult.getExternalAddress()
                         .ifPresent(externalAddress -> this.ourExternalIpAddress = externalAddress.getHostAddress());
-                LOGGER.info("UPnP Mapped for P2P, port: {}", networkPort);
+                LOGGER.info("UPnP Mapped for P2P, port: {}", listenPort);
             } else {
                 this.inboundReachability.setPortMapped(false);
-                LOGGER.warn("Unable to map P2P port: {} with UPnP, port in use?", networkPort);
+                LOGGER.warn("Unable to map P2P port: {} with UPnP, port in use?", listenPort);
             }
         } else {
             this.inboundReachability.setPortMapped(false);
-            PortMapperFactory.getInstance().closeTcpPort(networkPort);
+            PortMapperFactory.getInstance().closeTcpPort(listenPort);
         }
 
         // Start dedicated I/O thread (select/read/write only) and scheduler (feeds worker pool)

@@ -281,21 +281,22 @@ public class NetworkData {
     public void start() throws IOException, DataException {
         LOGGER.trace("Running start()");
         // Grab QDN port from settings
-        int listenPort = Settings.getInstance().getQDNListenPort();
+        Settings startup = Settings.getInstance();
+        int listenPort = startup.getQDNListenPort();
 
         // Grab bind addresses from settings
         List<String> bindAddresses = new ArrayList<>();
-        if (Settings.getInstance().getBindAddress() != null) {
-            bindAddresses.add(Settings.getInstance().getBindAddress());
+        if (startup.getBindAddress() != null) {
+            bindAddresses.add(startup.getBindAddress());
         }
-        if (Settings.getInstance().getBindAddressFallback() != null) {
-            bindAddresses.add(Settings.getInstance().getBindAddressFallback());
+        if (startup.getBindAddressFallback() != null) {
+            bindAddresses.add(startup.getBindAddressFallback());
         }
 
         // The channel selector is always needed (the I2P inbound forward listener also registers on it).
         channelSelector = Selector.open();
 
-        if (Settings.getInstance().isIPAllowed()) {
+        if (startup.isIPAllowed()) {
             for (int i=0; i<bindAddresses.size(); i++) {
                 try {
                     String testBindAddress = bindAddresses.get(i);
@@ -332,22 +333,21 @@ public class NetworkData {
         }
 
         // Attempt to set up UPnP for QDN. All errors are ignored.
-        int qdnPort = Settings.getInstance().getQDNListenPort();
-        if (Settings.getInstance().isUPnPEnabled() && Settings.getInstance().isIPAllowed()) {
-            PortMappingResult portMappingResult = PortMapperFactory.getInstance().openTcpPort(qdnPort, "Qortium QDN");
+        if (startup.shouldMapPorts()) {
+            PortMappingResult portMappingResult = PortMapperFactory.getInstance().openTcpPort(listenPort, "Qortium QDN");
             if (portMappingResult.isMapped()) {
                 this.inboundReachability.setPortMapped(true);
                 portMappingResult.getExternalAddress()
                         .ifPresent(externalAddress -> this.ourExternalIpAddress = externalAddress.getHostAddress());
-                LOGGER.info("UPnP Mapped for QDN, port: {}", qdnPort);
+                LOGGER.info("UPnP Mapped for QDN, port: {}", listenPort);
             } else {
                 this.inboundReachability.setPortMapped(false);
-                LOGGER.warn("Unable to map QDN port: {} with UPnP, port in use?", qdnPort);
+                LOGGER.warn("Unable to map QDN port: {} with UPnP, port in use?", listenPort);
             }
         }
         else {
             this.inboundReachability.setPortMapped(false);
-            PortMapperFactory.getInstance().closeTcpPort(qdnPort);
+            PortMapperFactory.getInstance().closeTcpPort(listenPort);
         }
 
         // Seed the data layer's known-peers list from configured initialDataPeers before the IO/scheduler
