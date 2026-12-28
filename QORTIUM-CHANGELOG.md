@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Update dependency scanning and reporting to OSV 2.8.1
+
+2026-12-25
+
+Use the same scanner and reporter patch for proposed changes and scheduled checks, including fixes to package matching.
+
 ### Update CodeQL uploads to 4.39.7
 
 2026-12-25
