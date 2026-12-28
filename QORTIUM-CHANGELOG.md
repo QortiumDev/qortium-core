@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Update the Jackson libraries for JSON data
+
+2026-12-28
+
+Update the Jackson libraries together to 2.23.1 so Core uses compatible versions when reading settings and exchanging JSON data with apps.
+
 ### Refresh the reviewed Monero library and Linux native pin
 
 2026-12-25
