@@ -10,7 +10,7 @@ import java.util.logging.Logger;
 
 /** Load only the evaluated native artifact, before MoneroWalletFull's permissive static loader. */
 public final class MoneroNativeLoader {
-    public static final String SHA256 = "ed75b469c739ea8a869ab7a9dc5e81e8d5c0f4a98e347e3f2d01b0897dc86bcb";
+    public static final String SHA256 = "b4290c28ff60a662d2872047b66b20252884850290d2761669eb2536251f9687";
     private static boolean loaded;
     private static final Logger WALLET_LOGGER = Logger.getLogger("monero.wallet.MoneroWalletFull");
     private MoneroNativeLoader() { }

@@ -13,25 +13,28 @@ binding. Java queues cannot isolate a fatal native fault.
 
 ## Artifact and platform boundary
 
-Evaluated dependency: `io.github.woodser:monero-java:0.8.62`.
+Evaluated dependency `io.github.woodser:monero-java:0.8.66`
 
-- JAR SHA256: `cc754bfc9b7dc40924e678d0de73277b04594d5b0ffb56d74e4e9d76c131f89c`.
-- Linux x86_64 native SHA256: `ed75b469c739ea8a869ab7a9dc5e81e8d5c0f4a98e347e3f2d01b0897dc86bcb`.
-- monero-java source: `1f0a6e513a140cb50b7183c0bf06d756ea9b8e8a`.
-- monero-cpp source: `750fe7022aa55dd74e105c2cecaede0c85c0b78b`.
-- woodser/monero source: `09e1b2b7b03f550ccb25f07a916c2f3beb7ac0c1`.
-- Official Monero 0.18.5.3 base: `22578c3f7d7b4b6dd85ff7daa42a827d97cc53d0`.
+- JAR SHA256 `4f3b6316e0185d9d776327a999c053db5676a5039524a08ab62f51bc70ccb345`
+- Linux x86_64 native SHA256 `b4290c28ff60a662d2872047b66b20252884850290d2761669eb2536251f9687`
+- monero-java source `484c8e7dc82dda297a34ea71785024d50175d4ce`
+- monero-cpp source `d04eaa63e53a4d9977902ce8ff741e45df7188a5`
+- woodser/monero source `3e9d5d24d52b2427ace10c115e13c58df90ef796`
+- Official Monero 0.18.5.4 base `85f036ba7019cd36f08e8a38a27c37ea7b522618`
 
-The native fork is two commits / five files ahead of that official base. The
-bounded upgrade review covered Java/JNI TLS propagation and restore-height
-persistence, the C++ wrapper changes, and the fork's archive-signature bounds,
-outgoing totals and pool refresh recovery changes;
-it is not an audit of the entire Monero stack or a reproducible-build proof.
-Maven artifact signature verification established the publisher fingerprint
-`52FD7C01877CA968C97118D055A10DD48ADEE5EF`; a signature does not establish safety.
-The published SHA512 also matches. Ordinary CI hashes the dependency's native
-resource without loading it, so a version-only upgrade with different bytes
-fails until its pin and acceptance evidence are reviewed together.
+The native fork changes five files in three commits beyond that base. The
+changes cover archive length checks, outgoing totals, pool recovery and
+confirmation of checkpoint anchors. The wrapper also changes background
+sync, unconfirmed transaction queries and TLS handling. Verify the packaged
+library with offline fixtures before adopting a new pin.
+
+The Maven JAR and POM signatures verified against the previously reviewed
+publisher key `52FD7C01877CA968C97118D055A10DD48ADEE5EF`. The published
+JAR SHA512 matched. This verifies provenance only. Reproducible builds and
+a full audit remain outside this review. Ordinary CI hashes the native
+resource without loading it. A change to those bytes blocks an unattended
+upgrade.
+
 Core retains its Jackson BOM and Bouncy Castle jdk18on 1.85; the dependency's old
 jdk15on provider is excluded. monero-java is MIT/Apache-2.0; upstream Monero is
 BSD-3-Clause. Existing upstream license obligations still apply to distribution.
