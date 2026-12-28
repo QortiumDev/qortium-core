@@ -34,6 +34,13 @@ own chain.
 
 ## Change Entries
 
+### Retire the temporary Jackson scan exception
+
+2026-12-28
+
+Restore the security check for a Jackson warning that used to appear on a
+fixed version. A fresh scan of Core's dependencies passed without exceptions.
+
 ### Update the Jackson libraries for JSON data
 
 2026-12-28
