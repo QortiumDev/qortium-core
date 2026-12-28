@@ -100,6 +100,46 @@ tail -n 120 preview/qortium.log
 `preview/run.log` records launcher details and Java stdout/stderr.
 `preview/qortium.log` is the main application log written by Log4j.
 
+## Review automatic port forwarding
+
+Before the first request, including after upgrading, review both ports in Home's
+transport settings or through the authenticated loopback API. A saved
+`uPnPEnabled` preference alone cannot authorize forwarding. This also applies
+to seeds. Keep UPnP off on a public seed that has no need for router mappings.
+
+For headless use, run the following locally as the operator. Set `runtime` to the
+active API key directory and adjust the local API port if customized. The
+function reads the key without displaying it or placing it on the command line.
+
+```sh
+runtime=./preview
+review_upnp() {
+    printf 'X-API-KEY: %s\n' "$(cat "$runtime/apikey.txt")" |
+        curl -fsS -H @- -H 'Content-Type: application/json' "$@" http://127.0.0.1:24891/admin/upnp
+}
+review_upnp
+```
+
+Check `peerPort` and `dataPort` (normally TCP 24892 and 24894). Allowing both
+may let peers on the internet connect to this computer. If you agree, use the
+exact two integers and the current `reviewId` from that response. To revoke
+permission use `"decision":"disable"` instead. Closing the review changes nothing.
+
+```sh
+review_upnp --data '{"decision":"confirm","reviewId":"REPLACE_FROM_REVIEW","peerPort":24892,"dataPort":24894}'
+```
+
+Restart Core separately to apply the decision. Repeat the GET to check
+`confirmed`, `eligible` (next startup), `restartRequired` and the two live flags
+`peerMapped` and `dataMapped`. Router acceptance and external reachability are
+separate. A stale review requires a fresh GET. Verify the saved state before
+retrying a lost reply. Moving a profile, resetting the preference (including
+PATCH null), disabling it or changing ports requires another confirmation.
+I2P-only mode suppresses mapping and retains a prior confirmation for the
+same pair. Disabling UPnP does not remove manual forwarding rules. Before
+downgrading to a build without this gate, disable UPnP explicitly and verify
+the older settings after migration.
+
 ## I2P Fallback
 
 Preview builds that include I2P fallback use an external `i2pd` process for

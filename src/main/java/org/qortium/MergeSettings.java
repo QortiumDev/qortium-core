@@ -144,6 +144,9 @@ public class MergeSettings {
 
 	public static MergeResult merge(Path templatePath, Path snapshotPath, Path settingsPath) throws IOException {
 		LinkedHashMap<String, Object> template = readJsonObject(templatePath);
+		// The consent record is local to a single active profile. Never seed it or let
+		// an old snapshot treat it as release-owned, even with a malformed template.
+		template.remove("uPnPConfirmedFor");
 		MergeResult result = new MergeResult();
 
 		LinkedHashMap<String, Object> merged;
@@ -157,10 +160,14 @@ public class MergeSettings {
 			boolean haveSnapshot = Files.exists(snapshotPath);
 			LinkedHashMap<String, Object> base = haveSnapshot ? readJsonObject(snapshotPath) : template;
 
+			base.remove("uPnPConfirmedFor");
+			if (!Boolean.TRUE.equals(settings.get("uPnPEnabled")))
+				settings.remove("uPnPConfirmedFor");
+
 			merged = new LinkedHashMap<>(template);
 			for (Map.Entry<String, Object> entry : settings.entrySet()) {
 				String key = entry.getKey();
-				if (!base.containsKey(key) || isLocalSettingChanged(key, base.get(key), entry.getValue(), haveSnapshot)) {
+				if ("uPnPEnabled".equals(key) || !base.containsKey(key) || isLocalSettingChanged(key, base.get(key), entry.getValue(), haveSnapshot)) {
 					merged.put(key, entry.getValue());
 					result.preserved.add(key);
 				}
@@ -221,7 +228,7 @@ public class MergeSettings {
 			}
 			writeJsonObject(snapshotPath, safeSnapshot);
 		} else {
-			Files.copy(templatePath, snapshotPath, StandardCopyOption.REPLACE_EXISTING);
+			writeJsonObject(snapshotPath, template);
 		}
 
 		return result;

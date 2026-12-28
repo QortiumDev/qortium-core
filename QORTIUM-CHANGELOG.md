@@ -34,6 +34,28 @@ own chain.
 
 ## Change Entries
 
+### Ask before forwarding incoming connections
+
+2026-12-27
+
+Core now waits for your confirmation before asking a router to forward either peer port.
+This includes upgrades where automatic forwarding was already selected. The choice
+applies to the current settings file and the two ports you reviewed. Changing ports,
+resetting the setting or turning it off requires a new confirmation. I2P-only operation
+never asks for a direct port. Operators without Home can use the local admin API.
+
+### Restore automatic router port mapping with jUPnP 4
+
+2026-12-27
+
+Core now starts router discovery with jUPnP 4.0.0 and uses the same Jetty and logging libraries as the rest of the app. With UPnP enabled, Core can again ask a compatible router to forward its two listening ports. When it shuts down, it only asks the router to remove mappings it successfully requested. The existing option to turn off UPnP still prevents discovery.
+
+### Update the embedded Jetty server to 12.1.16
+
+2026-12-27
+
+Keep the HTTP server and WebSocket components on the same maintenance release for the Core API and gateway.
+
 ### Update JSON-java to bound numeric input during parsing
 
 2026-12-13
