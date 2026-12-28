@@ -34,6 +34,12 @@ own chain.
 
 ## Change Entries
 
+### Update CodeQL uploads to 4.39.7
+
+2026-12-25
+
+Keep the scheduled and pull request dependency reports on the same patched GitHub action.
+
 ### Ask before forwarding incoming connections
 
 2026-12-27
