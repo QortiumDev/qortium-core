@@ -1,3 +1,1 @@
-[[IgnoredVulns]]
-id = "CVE-2026-54515"
-reason = "Temporary metadata workaround: GHSA-5jmj-h7xm-6q6v / CVE-2026-54515 identifies jackson-databind 2.22.1 as patched, but osv-scanner 2.3.8 still reports 2.22.1 because the GitHub/OSV Maven record lacks first_patched_version for that line. Remove this ignore once upstream metadata no longer flags 2.22.1."
+# No exclusions. Keep this file for workflows that specify the config path.

@@ -84,16 +84,16 @@ and GitHub Actions dependencies, Dependabot security updates are enabled, pull
 requests get OSV comparison scanning, and the active branch gets a scheduled
 OSV scan.
 
-At this checkpoint, GitHub Dependabot alerts and GitHub code-scanning alerts are
-clear. The latest local Maven-resolved OSV scan reports no unsuppressed issues,
-and the local Grype directory scan reports no vulnerabilities.
+At the earlier checkpoint, GitHub Dependabot alerts and GitHub code-scanning
+alerts were clear. The local Maven-resolved OSV scan reported no unsuppressed
+issues, and the local Grype directory scan reported no vulnerabilities.
 
-Jackson's BOM and resolved databind/core family are now at `2.22.1`, which the
-GHSA-5jmj-h7xm-6q6v / CVE-2026-54515 advisory identifies as fixed. The CVE
-ignore remains only because `osv-scanner 2.3.8` still flags the fixed Maven
-artifact while the GitHub/OSV record lacks `first_patched_version` for this
-line. Remove the ignore as soon as the upstream metadata stops flagging
-`2.22.1`.
+On 2026-12-28, OSV-Scanner 2.8.1 checked all 164 components in the Java 17
+CycloneDX inventory for Core `daadfd2ec1` (Jackson 2.23.1) with no exclusions
+and reported no findings. A separate check of jackson-databind still reported
+GHSA-5jmj-h7xm-6q6v / CVE-2026-54515 for 2.22.0 and no longer reported that
+specific advisory for 2.22.1. This retires the temporary exception. Both
+workflows still use `osv-scanner.toml`, now with no exclusions.
 
 The July 2026 maintenance batch also moves Jetty to `12.1.11`, gRPC to
 `1.82.2`, Netty to `4.2.16.Final`, and Bouncy Castle to `1.85`. Bouncy
