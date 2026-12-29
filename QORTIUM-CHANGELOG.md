@@ -34,6 +34,14 @@ own chain.
 
 ## Change Entries
 
+### Hide expired invitations from group and account lists
+
+2026-12-29
+
+Expired invitations no longer take up space on a page or hide active ones.
+Invitations without an expiry stay visible even while the node synchronizes
+its clock. The node keeps the original records for checking past transactions.
+
 ### Retire the temporary Jackson scan exception
 
 2026-12-28

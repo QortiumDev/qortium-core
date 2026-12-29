@@ -5,6 +5,7 @@ import org.qortium.group.Group;
 import org.qortium.group.Group.ApprovalThreshold;
 import org.qortium.repository.DataException;
 import org.qortium.repository.GroupRepository;
+import org.qortium.utils.NTP;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -14,15 +15,22 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public class HSQLDBGroupRepository implements GroupRepository {
 
 	private static final int GROUP_MEMBER_ADDRESS_BATCH_SIZE = 500;
 
 	protected HSQLDBRepository repository;
+	private final Supplier<Long> inviteClock;
 
 	public HSQLDBGroupRepository(HSQLDBRepository repository) {
+		this(repository, NTP::getTime);
+	}
+
+	HSQLDBGroupRepository(HSQLDBRepository repository, Supplier<Long> inviteClock) {
 		this.repository = repository;
+		this.inviteClock = inviteClock;
 	}
 
 	// Groups
@@ -833,6 +841,9 @@ public class HSQLDBGroupRepository implements GroupRepository {
 
 	// Group Invites
 
+	// Until NTP synchronizes, comparing against SQL NULL leaves only invitations without an expiry.
+	private static final String ACTIVE_INVITE_FILTER = " AND (expires_when IS NULL OR expires_when > ?)";
+
 	@Override
 	public GroupInviteData getInvite(int groupId, String invitee) throws DataException {
 		String sql = "SELECT inviter, expires_when, reference FROM GroupInvites WHERE group_id = ? AND invitee = ?";
@@ -900,7 +911,8 @@ public class HSQLDBGroupRepository implements GroupRepository {
 	public List<GroupInviteData> getInvitesByGroupId(int groupId, Integer limit, Integer offset, Boolean reverse) throws DataException {
 		StringBuilder sql = new StringBuilder(256);
 
-		sql.append("SELECT inviter, invitee, expires_when, reference FROM GroupInvites WHERE group_id = ? ORDER BY invitee");
+		sql.append("SELECT inviter, invitee, expires_when, reference FROM GroupInvites WHERE group_id = ?");
+		sql.append(ACTIVE_INVITE_FILTER).append(" ORDER BY invitee");
 
 		if (reverse != null && reverse)
 			sql.append(" DESC");
@@ -909,7 +921,7 @@ public class HSQLDBGroupRepository implements GroupRepository {
 
 		List<GroupInviteData> invites = new ArrayList<>();
 
-		try (ResultSet resultSet = this.repository.checkedExecute(sql.toString(), groupId)) {
+		try (ResultSet resultSet = this.repository.checkedExecute(sql.toString(), groupId, this.inviteClock.get())) {
 			if (resultSet == null)
 				return invites;
 
@@ -936,7 +948,8 @@ public class HSQLDBGroupRepository implements GroupRepository {
 	public List<GroupInviteData> getInvitesByInvitee(String invitee, Integer limit, Integer offset, Boolean reverse) throws DataException {
 		StringBuilder sql = new StringBuilder(256);
 
-		sql.append("SELECT group_id, inviter, expires_when, reference FROM GroupInvites WHERE invitee = ? ORDER BY group_id");
+		sql.append("SELECT group_id, inviter, expires_when, reference FROM GroupInvites WHERE invitee = ?");
+		sql.append(ACTIVE_INVITE_FILTER).append(" ORDER BY group_id");
 
 		if (reverse != null && reverse)
 			sql.append(" DESC");
@@ -945,7 +958,7 @@ public class HSQLDBGroupRepository implements GroupRepository {
 
 		List<GroupInviteData> invites = new ArrayList<>();
 
-		try (ResultSet resultSet = this.repository.checkedExecute(sql.toString(), invitee)) {
+		try (ResultSet resultSet = this.repository.checkedExecute(sql.toString(), invitee, this.inviteClock.get())) {
 			if (resultSet == null)
 				return invites;
 
