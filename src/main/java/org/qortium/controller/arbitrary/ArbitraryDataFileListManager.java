@@ -839,7 +839,7 @@ public class ArbitraryDataFileListManager {
                                 // be converted into relay chunk requests.
                                 if (peer != null && peer.getPeerData() != null
                                         && relayPossible)
-                                    responseInfo.setRelayFallbackPeerData(peer.getPeerData());
+                                    responseInfo.setRelayFallbackPeer(peer);
                                 LOGGER.debug("Adding QDN Direct Connect responseInfo to ArbDataFileManager peer: {} FileHash: {}", peerWithFilesString, hash58);
                             } else { // We have to relay the peers chunks because they cant Direct Connect
                                 responseInfo = new ArbitraryFileListResponseInfo(hash58, signature58,

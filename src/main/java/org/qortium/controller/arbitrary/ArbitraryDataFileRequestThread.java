@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,7 +19,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
-import java.util.function.Function;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -29,7 +29,7 @@ import org.qortium.data.network.PeerData;
 import org.qortium.data.transaction.ArbitraryTransactionData;
 import org.qortium.network.NetworkData;
 import org.qortium.network.Peer;
-import org.qortium.network.PeerAddress;
+import org.qortium.network.PeerKey;
 import org.qortium.network.PeerList;
 import org.qortium.network.PeerSendManagement;
 import org.qortium.network.PeerSendManager;
@@ -231,43 +231,38 @@ public class ArbitraryDataFileRequestThread {
     private static final long SOURCE_REFRESH_INTERVAL_MS = 30_000L; // Refresh file-list discovery for stalled batches
 
     // Inner class to track pending chunks with their available peers
-    // Store PeerData instead of Peer to prevent memory leaks from stale Peer objects
-    private static class PendingChunk {
+    // Keep one lightweight entry per source, even when its endpoint changes.
+    static final class PendingChunk {
         final ArbitraryFileListResponseInfo responseInfo;
-        final List<PeerData> availablePeers;  // Store lightweight PeerData instead of heavy Peer objects
+        private final Map<PeerKey, PeerData> availablePeers = new LinkedHashMap<>();
 
         PendingChunk(ArbitraryFileListResponseInfo responseInfo) {
             this.responseInfo = responseInfo;
-            this.availablePeers = new ArrayList<>();
-            // Use getPeerData() directly instead of getPeer().getPeerData() to avoid null pointer
-            this.availablePeers.add(responseInfo.getPeerData());
+            availablePeers.put(responseInfo.getPeerKey(), responseInfo.getPeerData());
         }
 
         synchronized void addPeer(Peer peer) {
-            PeerData peerData = peer.getPeerData();
-            // Check if peer is already in the list (by PeerData)
-            boolean alreadyAdded = availablePeers.stream()
-                    .anyMatch(pd -> pd.equals(peerData));
-            if (!alreadyAdded) {
-                availablePeers.add(peerData);
-            }
+            availablePeers.put(PeerKey.of(peer), peer.getPeerData());
         }
 
         synchronized List<PeerData> getAvailablePeerData() {
-            return new ArrayList<>(availablePeers);
+            return new ArrayList<>(availablePeers.values());
         }
 
-        // Resolve Peer objects on-demand from connected peers
-        // Filters out disconnected peers automatically and removes them from the list to prevent memory leaks
         synchronized List<Peer> getAvailablePeers(PeerList connectedPeers) {
-            // Remove disconnected peers from the list to prevent memory accumulation
-            availablePeers.removeIf(peerData -> connectedPeers.get(peerData) == null);
-            
-            // Return list of connected peers
-            return availablePeers.stream()
-                    .map(peerData -> connectedPeers.get(peerData))
-                    .filter(peer -> peer != null)  // Defensive check (shouldn't be needed after removeIf)
-                    .collect(Collectors.toList());
+            List<Peer> sources = new ArrayList<>(availablePeers.size());
+            Iterator<Map.Entry<PeerKey, PeerData>> entries = availablePeers.entrySet().iterator();
+            while (entries.hasNext()) {
+                Map.Entry<PeerKey, PeerData> entry = entries.next();
+                Peer peer = connectedPeers.resolve(entry.getKey());
+                if (peer == null) {
+                    entries.remove();
+                    continue;
+                }
+                entry.setValue(peer.getPeerData());
+                sources.add(peer);
+            }
+            return sources;
         }
     }
 
@@ -365,12 +360,6 @@ public class ArbitraryDataFileRequestThread {
 
         PeerList completeConnectedPeers = NetworkData.getInstance().getImmutableHandshakedPeers();
 
-        // Single snapshot of connected peers and nodeId->Peer map so we don't call getImmutableConnectedPeers() per response
-        PeerList connectedPeersForNodeId = NetworkData.getInstance().getImmutableConnectedPeers();
-        Map<String, Peer> nodeIdToPeer = connectedPeersForNodeId.stream()
-                .filter(p -> p.getPeersNodeId() != null)
-                .collect(Collectors.toMap(Peer::getPeersNodeId, Function.identity(), (existing, replacement) -> existing));
-
         // Remove any pending direct connects that have exceeded the timeout, increment others
         for (Map.Entry<String, Integer> peerTimeLapse : arbitraryDataFileManager.getPeerTimeOuts().entrySet()) {
             // ... (Peer Timeout Logic) ...
@@ -393,16 +382,15 @@ public class ArbitraryDataFileRequestThread {
                 if (droppedResponses != null) {
                     Long requeueTime = NTP.getTime();
                     for (ArbitraryFileListResponseInfo dropped : droppedResponses) {
-                        PeerData relayFallbackPeerData = dropped.getRelayFallbackPeerData();
-                        if (relayFallbackPeerData == null)
+                        Peer relayFallbackPeer = dropped.getRelayFallbackPeer(completeConnectedPeers);
+                        if (relayFallbackPeer == null)
                             continue;
 
-                        Peer relayFallbackPeer = new Peer(relayFallbackPeerData, Peer.NETWORKDATA);
                         ArbitraryFileListResponseInfo relayRetry = new ArbitraryFileListResponseInfo(
                                 dropped.getHash58(), dropped.getSignature58(), relayFallbackPeer, dropped.getNodeId(),
                                 requeueTime, dropped.getRequestTime(), dropped.getRequestHops(), false);
                         LOGGER.debug("Requeuing hash {} via relay fallback {} after direct connect to {} failed",
-                                dropped.getHash58(), relayFallbackPeerData.getAddress(), peer);
+                                dropped.getHash58(), relayFallbackPeer.getPeerData().getAddress(), peer);
                         arbitraryDataFileManager.addResponse(relayRetry);
                     }
                 }
@@ -418,20 +406,11 @@ public class ArbitraryDataFileRequestThread {
             for (Map.Entry<String, List<ArbitraryFileListResponseInfo>> peerWithInfos: arbitraryDataFileManager.getPendingPeerAndChunks().entrySet()) {
 
                 String peerString = peerWithInfos.getKey();
-                PeerAddress peerAddress = new PeerAddress(peerString);
-                // We need to check by IP/Host here, and then put in the proper peer object
-
-                LOGGER.trace("We are going to look for: {}",peerString);
-                Peer connectedPeer = NetworkData.getInstance().getPeerByPeerAddress( peerAddress );
-
-                if (connectedPeer == null)
-                    LOGGER.debug("connectedPeer is null, not connected, {}", peerString);
-                //if (connectedPeer != null && completeConnectedPeers.contains(connectedPeer)) {            // If the peer is now connected
-                if (connectedPeer != null ) {            // If the peer is now connected
-                    LOGGER.trace("We are adding responseInfos from the queue");
-                    responseInfos.addAll(peerWithInfos.getValue());     // add all responseInfos for this peer to the list
+                // A replacement may have a different endpoint. Recheck each
+                // offer below before assigning any chunks from this group.
+                if (peerWithInfos.getValue().stream().anyMatch(info -> info.getSource(completeConnectedPeers) != null)) {
+                    responseInfos.addAll(peerWithInfos.getValue());
                     arbitraryDataFileManager.removePeerTimeOut(peerString);
-                    arbitraryDataFileManager.setIsConnecting(peerString, false);
                 }
             }
         }
@@ -458,25 +437,7 @@ public class ArbitraryDataFileRequestThread {
             Boolean isDirectlyConnectable = responseInfo.isDirectConnectable();
             LOGGER.trace("Is Directly Connectable: {}", isDirectlyConnectable);
 
-            // Direct: we're connected to the content holder — resolve by nodeId (from single snapshot map).
-            // Relay: we're connected to the sender (relay) — resolve by PeerData using handshaked snapshot.
-            Peer connectedPeer = null;
-            if (Boolean.TRUE.equals(isDirectlyConnectable)) {
-                String nodeId = responseInfo.getNodeId();
-                if (nodeId != null) {
-                    connectedPeer = nodeIdToPeer.get(nodeId);
-                }
-            } else {
-                PeerData peerData = responseInfo.getPeerData();
-                if (peerData != null) {
-                    connectedPeer = completeConnectedPeers.get(peerData);
-                    if (connectedPeer != null) {
-                        LOGGER.trace("Relay: resolved peer by PeerData: {}", peerData.getAddress());
-                    }
-                }
-            }
-
-
+            Peer connectedPeer = responseInfo.getSource(completeConnectedPeers);
             if (Boolean.TRUE.equals(isDirectlyConnectable)) {
                 if (connectedPeer == null) {
                     // Peer not connected - create Peer from PeerData if needed for pending/connect
@@ -510,9 +471,8 @@ public class ArbitraryDataFileRequestThread {
              // Decode signature once per unique signature58 (many responses share the same signature)
              byte[] signature = decodedSignatureBySignature58.computeIfAbsent(responseInfo.getSignature58(), k -> Base58.decode(k));
 
-            // We resolve by nodeId only; nodeId is always present, so we need connectedPeer to fetch
             if (signature == null || connectedPeer == null) {
-                LOGGER.trace("Signature was null or hash was null or no connected peer for fetch (by nodeId)");
+                LOGGER.trace("Missing signature or connected source for fetch");
                 continue;
             }
 
@@ -589,10 +549,6 @@ public class ArbitraryDataFileRequestThread {
                         if (!arbitraryDataFileManager.arbitraryDataFileRequests.containsKey(metadataHash58)) {
                             // Resolve peer from connected peers
                             Peer peer = firstResponse.getPeer(completeConnectedPeers);
-                            if (peer == null) {
-                                peer = completeConnectedPeers.get(firstResponse.getPeerData());
-                            }
-                            
                             if (peer != null) {
                                 // Mark as requesting atomically
                                 Long prev = arbitraryDataFileManager.arbitraryDataFileRequests.putIfAbsent(
@@ -655,28 +611,12 @@ public class ArbitraryDataFileRequestThread {
 
                 // Add chunks to batch, tracking peer availability
                 for( ArbitraryFileListResponseInfo responseInfo : responseInfoList) {
-                    // Resolve Peer from connected peers using stored PeerData
                     Peer peer = responseInfo.getPeer(completeConnectedPeers);
                     if (peer == null) {
-                        // Try via PeerData directly
-                        peer = completeConnectedPeers.get(responseInfo.getPeerData());
-                    }
-                    LOGGER.trace("ResponseInfo peer: {}", peer);
-
-                    // Use the PeerList snapshot for a host/IP-only lookup to ensure we have
-                    // the *current* connected Peer object for messaging.
-                    Peer connectedPeer = peer;
-
-                    if (connectedPeer == null) {
-                        // Peer is no longer connected/handshaked in the snapshot. Skip processing this request.
                         LOGGER.trace("Peer {} for hash {} is no longer handshaked/connected. Skipping.", responseInfo.getPeerData(), responseInfo.getHash58());
                         continue;
                     }
 
-                    // Update the 'peer' variable to the connected one
-                    peer = connectedPeer;
-                    LOGGER.trace("We set peer to: {}", peer);
-                    
                     // Store as final for lambda usage
                     final Peer finalPeer = peer;
 
@@ -1269,15 +1209,8 @@ public class ArbitraryDataFileRequestThread {
         Map<PeerData, Peer> availablePeersMap = new HashMap<>();
         for (PendingChunk chunk : unrequestedChunks) {
             for (Peer peer : peerSnapshots.get(chunk)) {
-                // Verify peer is still connected
-                Peer connectedPeer = connectedPeers.get(peer.getPeerData());
-                if (connectedPeer != null) {
-                    // Use PeerData as key for consistent deduplication
-                    availablePeersMap.put(connectedPeer.getPeerData(), connectedPeer);
-                    LOGGER.trace("Peer {} is connected for signature {}", connectedPeer, batch.signature58);
-                } else {
-                    LOGGER.trace("Peer {} is NOT connected (skipping) for signature {}", peer, batch.signature58);
-                }
+                // Already resolved against this exact snapshot by getAvailablePeers.
+                availablePeersMap.put(peer.getPeerData(), peer);
             }
         }
 

@@ -34,6 +34,15 @@ own chain.
 
 ## Change Entries
 
+### Keep queued QDN downloads and relays with the same node
+
+2027-01-01
+
+When a node replaces an incoming connection, queued file requests and
+relay replies can follow it to its new connection. Another node sharing
+the same internet address no longer gets picked just because it is on
+the same host. Direct and I2P connections stay separate.
+
 ### Hide expired invitations from group and account lists
 
 2026-12-29

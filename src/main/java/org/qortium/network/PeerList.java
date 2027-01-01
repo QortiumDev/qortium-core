@@ -4,6 +4,7 @@ import org.qortium.data.network.PeerData;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import java.util.stream.Stream;
 public class PeerList implements Iterable<Peer> {
 
     private final List<Peer> peerList;
+    private volatile Map<PeerKey, Peer> peersByKey;
     private final Map<String, Peer> peerMap; // Key is the case-insensitive host string
 
     /**
@@ -129,6 +131,27 @@ public class PeerList implements Iterable<Peer> {
     @Override
     public Iterator<Peer> iterator() {
         return peerList.iterator();
+    }
+
+    /**
+     * Resolve queued work against a handshaked snapshot. Build the index only
+     * for snapshots that need it, once for the entire batch of chunks.
+     */
+    public Peer resolve(PeerKey key) {
+        if (key == null)
+            return null;
+
+        Map<PeerKey, Peer> index = peersByKey;
+        if (index == null) {
+            index = new HashMap<>();
+            for (Peer peer : peerList) {
+                // During replacement the newly added connection comes last.
+                index.put(PeerKey.of(peer), peer);
+                index.put(PeerKey.of(peer.getPeerData().getAddress(), null), peer);
+            }
+            peersByKey = index;
+        }
+        return index.get(key);
     }
 
     /**

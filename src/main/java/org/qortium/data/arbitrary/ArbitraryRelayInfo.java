@@ -2,6 +2,7 @@ package org.qortium.data.arbitrary;
 
 import org.qortium.data.network.PeerData;
 import org.qortium.network.Peer;
+import org.qortium.network.PeerKey;
 import org.qortium.network.PeerList;
 
 import java.util.Objects;
@@ -17,6 +18,8 @@ public class ArbitraryRelayInfo {
     private final String hash58;
     private final String signature58;
     private final PeerData peerData;  // Store lightweight PeerData instead of heavy Peer object
+    // The advertised holder can be different from the peer relaying its files.
+    private final PeerKey peerKey;
     private final String nodeId;
     private final Long timestamp;
     private final Long requestTime;
@@ -27,6 +30,7 @@ public class ArbitraryRelayInfo {
         this.hash58 = hash58;
         this.signature58 = signature58;
         this.peerData = peer != null ? peer.getPeerData() : null;  // Extract PeerData immediately
+        this.peerKey = peerData == null ? null : PeerKey.of(peer);
         this.nodeId = nodeId;
         this.timestamp = timestamp;
         this.requestTime = requestTime;
@@ -45,6 +49,10 @@ public class ArbitraryRelayInfo {
 
     public String getSignature58() {
         return signature58;
+    }
+
+    public PeerKey getPeerKey() {
+        return peerKey;
     }
 
     public String getNodeId() {
@@ -70,7 +78,7 @@ public class ArbitraryRelayInfo {
         if (peerData == null || connectedPeers == null) {
             return null;
         }
-        return connectedPeers.get(peerData);
+        return connectedPeers.resolve(peerKey);
     }
 
     /**

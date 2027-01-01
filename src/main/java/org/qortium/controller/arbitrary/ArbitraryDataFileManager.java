@@ -38,6 +38,7 @@ import org.qortium.data.transaction.TransactionData;
 import org.qortium.network.Handshake;
 import org.qortium.network.NetworkData;
 import org.qortium.network.Peer;
+import org.qortium.network.PeerKey;
 import org.qortium.network.PeerAddress;
 import org.qortium.network.PeerList;
 import org.qortium.network.MessageFactory;
@@ -102,8 +103,7 @@ public class ArbitraryDataFileManager extends Thread {
     private final PendingPeersWithHashes pendingPeersWithHashes = new PendingPeersWithHashes();
 
     // Track pending relay forwards - which peers requested which hashes from us
-    // Key format: hash58 + "|" + sourcePeerAddress (peer we're requesting from)
-    private final Map<String, List<PendingRelayForward>> pendingRelayForwards = new ConcurrentHashMap<>();
+    private final Map<RelayKey, List<PendingRelayForward>> pendingRelayForwards = new ConcurrentHashMap<>();
     
     // Track recently sent chunks to detect duplicates within 3 minutes
     // Key format: hash58 + "|" + peerAddress, Value: timestamp when sent
@@ -161,16 +161,12 @@ public class ArbitraryDataFileManager extends Thread {
     private final AtomicLong relayCacheSize = new AtomicLong(0L);
     private final Object relayCacheLock = new Object();
 
-    /**
-     * Creates a composite key for tracking relay requests by hash and source peer
-     * @param hash58 The hash in base58 format
-     * @param sourcePeer The peer we're requesting the data from
-     * @return Composite key in format "hash58|peerAddress"
-     */
-    private String createRelayKey(String hash58, Peer sourcePeer) {
-        return hash58 + "|" + sourcePeer.getPeerData().getAddress().toString();
+    record RelayKey(String hash58, PeerKey source) {
+        RelayKey(String hash58, Peer source) {
+            this(hash58, PeerKey.of(source));
+        }
     }
-    
+
     /**
      * Initializes the relay cache directory inside the QDN data directory.
      */
@@ -661,37 +657,27 @@ public class ArbitraryDataFileManager extends Thread {
     }
 
 
-    /**
-     * Helper class to hold relay request information
-     */
-    /**
-     * Helper class to track peers that requested a specific hash from us
-     * so we can forward it when we receive it
-     * Store PeerData instead of Peer to prevent memory leaks from stale Peer objects
-     */
-	private static class PendingRelayForward {
-		final PeerData requestingPeerData;  // Store lightweight PeerData instead of heavy Peer object
-		final int messageId;  // Store only the ID, not the full Message object
-		final long timestamp;
+    /** Retain the requester identity without holding the socket or its queues. */
+    static final class PendingRelayForward {
+        final PeerKey requester;
+        final int messageId;
+        final long timestamp;
 
-		PendingRelayForward(Peer requestingPeer, Message originalMessage) {
-			this.requestingPeerData = requestingPeer.getPeerData();  // Extract PeerData immediately
-			this.messageId = originalMessage.getId();  // Extract ID immediately
-			this.timestamp = NTP.getTime();
-		}
+        PendingRelayForward(Peer requestingPeer, Message originalMessage) {
+            this.requester = PeerKey.of(requestingPeer);
+            this.messageId = originalMessage.getId();
+            this.timestamp = NTP.getTime();
+        }
 
-		boolean isStale() {
-			Long now = NTP.getTime();
-			return now != null && (now - timestamp) > ArbitraryDataManager.ARBITRARY_RELAY_TIMEOUT;
-		}
-		
-		/**
-		 * Resolves the Peer object from connected peers, or returns null if disconnected
-		 */
-		Peer getRequestingPeer(PeerList connectedPeers) {
-			return connectedPeers.get(requestingPeerData);
-		}
-	}
+        boolean isStale() {
+            Long now = NTP.getTime();
+            return now != null && (now - timestamp) > ArbitraryDataManager.ARBITRARY_RELAY_TIMEOUT;
+        }
+
+        Peer getRequestingPeer(PeerList connectedPeers) {
+            return connectedPeers.resolve(requester);
+        }
+    }
 
     private ArbitraryDataFileManager() {
         // Initialize relay cache
@@ -704,11 +690,11 @@ public class ArbitraryDataFileManager extends Thread {
         cleaner.scheduleAtFixedRate(() -> {
             int totalRemoved = 0;
             PeerList connectedPeers = NetworkData.getInstance().getImmutableHandshakedPeers();
-            Iterator<Map.Entry<String, List<PendingRelayForward>>> iterator = pendingRelayForwards.entrySet().iterator();
+            Iterator<Map.Entry<RelayKey, List<PendingRelayForward>>> iterator = pendingRelayForwards.entrySet().iterator();
             
             while (iterator.hasNext()) {
-                Map.Entry<String, List<PendingRelayForward>> entry = iterator.next();
-                String compositeKey = entry.getKey();  // Format: hash58|peerAddress
+                Map.Entry<RelayKey, List<PendingRelayForward>> entry = iterator.next();
+                RelayKey compositeKey = entry.getKey();
                 List<PendingRelayForward> forwards = entry.getValue();
                 
                 // Remove stale forwards and disconnected peers from the list
@@ -770,13 +756,10 @@ public class ArbitraryDataFileManager extends Thread {
                 .anyMatch(info -> peerAddress.equals(info.peerAddress)))
             return true;
 
-        String suffix = "|" + peerAddress;
+        PeerKey key = PeerKey.of(peer);
         return this.pendingRelayForwards.entrySet().stream()
-                .anyMatch(entry -> (entry.getKey().endsWith(suffix) && !entry.getValue().isEmpty())
-                        || entry.getValue().stream().anyMatch(forward ->
-                                forward.requestingPeerData != null
-                                        && forward.requestingPeerData.getAddress() != null
-                                        && peerAddress.equals(forward.requestingPeerData.getAddress().toString())));
+                .anyMatch(entry -> (key.equals(entry.getKey().source()) && !entry.getValue().isEmpty())
+                        || entry.getValue().stream().anyMatch(forward -> key.equals(forward.requester)));
     }
 
     /**
@@ -1140,7 +1123,7 @@ public class ArbitraryDataFileManager extends Thread {
         
         // Check if any peers requested this hash from us (for relaying)
         // Use composite key with the responding peer to match the specific relay request
-        String relayKey = createRelayKey(hash58, peer);
+        RelayKey relayKey = new RelayKey(hash58, peer);
         List<PendingRelayForward> pendingRequests = pendingRelayForwards.remove(relayKey);
         boolean isRelayOnly = (pendingRequests != null && !pendingRequests.isEmpty());
        
@@ -1189,7 +1172,7 @@ public class ArbitraryDataFileManager extends Thread {
                 // Skip stale requests
                 if (forward.isStale()) {
                     LOGGER.debug("Skipping stale relay forward for hash {} to peer {} (age: {}ms)", 
-                            hash58, forward.requestingPeerData, NTP.getTime() - forward.timestamp);
+                            hash58, forward.requester, NTP.getTime() - forward.timestamp);
                     continue;
                 }
                 
@@ -1198,7 +1181,7 @@ public class ArbitraryDataFileManager extends Thread {
                 if (requestingPeer == null) {
                     // Peer is no longer connected - skip this forward
                     LOGGER.debug("Skipping relay forward for hash {} - peer {} is no longer connected", 
-                            hash58, forward.requestingPeerData);
+                            hash58, forward.requester);
                     continue;
                 }
                 
@@ -1874,11 +1857,9 @@ public class ArbitraryDataFileManager extends Thread {
                     if (relayPeer != null) {
                         PeerAddress requestingPeerAddress = peer.getPeerData().getAddress();
                         PeerAddress resolvedRelayAddress = relayPeer.getPeerData().getAddress();
-                        
-                        // Check if the relay peer is the same as the requesting peer (would create a loop)
-                        boolean isSamePeer = requestingPeerAddress.getHost().equalsIgnoreCase(resolvedRelayAddress.getHost())
-                                          && requestingPeerAddress.getPort() == resolvedRelayAddress.getPort();
-                        
+                        PeerKey requester = PeerKey.of(peer);
+                        boolean isSamePeer = requester.equals(PeerKey.of(relayPeer));
+
                         if (isSamePeer) {
                             LOGGER.debug("Relay loop detected for hash {}! Optimal relay peer {} ({}:{}) is the SAME as requesting peer {} ({}:{})", 
                                     hash58,
@@ -1891,12 +1872,8 @@ public class ArbitraryDataFileManager extends Thread {
                                 LOGGER.debug("Searching for alternative relay peer from {} available options", allRelayInfos.size());
                                 ArbitraryRelayInfo alternativeRelayInfo = allRelayInfos.stream()
                                         .filter(info -> {
-                                            PeerAddress infoAddr = info.getPeerData() != null ? info.getPeerData().getAddress() : null;
-                                            if (infoAddr == null) return false;
-                                            // Filter out the requesting peer to prevent loops
-                                            boolean isNotRequestingPeer = !(infoAddr.getHost().equalsIgnoreCase(requestingPeerAddress.getHost())
-                                                                         && infoAddr.getPort() == requestingPeerAddress.getPort());
-                                            return isNotRequestingPeer;
+                                            Peer candidate = info.getPeer(connectedPeers);
+                                            return candidate != null && !requester.equals(PeerKey.of(candidate));
                                         })
                                         .min(Comparator.comparingInt(info -> info.getRequestHops() != null ? info.getRequestHops() : Integer.MAX_VALUE))
                                         .orElse(null);
@@ -1946,7 +1923,7 @@ public class ArbitraryDataFileManager extends Thread {
                         
                         // Track that this peer requested this hash from us, using composite key
                         // Key includes the relay peer we're requesting from, so we can match responses correctly
-                        String relayKey = createRelayKey(hash58, relayPeer);
+                        RelayKey relayKey = new RelayKey(hash58, relayPeer);
                         pendingRelayForwards.computeIfAbsent(relayKey, k -> Collections.synchronizedList(new ArrayList<>()))
                             .add(new PendingRelayForward(peer, originalMessage));
                         relayPeer.markMeaningfulQdnUse();
@@ -1978,9 +1955,8 @@ public class ArbitraryDataFileManager extends Thread {
                             // Clean up pendingRelayForwards since request failed
                             List<PendingRelayForward> forwards = pendingRelayForwards.get(relayKey);
                             if (forwards != null) {
-                                // Remove by matching PeerData and message ID
-                                PeerData peerData = peer.getPeerData();
-                                forwards.removeIf(f -> f.requestingPeerData.equals(peerData) && f.messageId == originalMessage.getId());
+                                PeerKey requester = PeerKey.of(peer);
+                                forwards.removeIf(f -> f.requester.equals(requester) && f.messageId == originalMessage.getId());
                             }
                         }
                     }
