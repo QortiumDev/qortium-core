@@ -41,7 +41,9 @@ own chain.
 When a node replaces an incoming connection, queued file requests and
 relay replies can follow it to its new connection. Another node sharing
 the same internet address no longer gets picked just because it is on
-the same host. Direct and I2P connections stay separate.
+the same host. For a direct download, Core can reuse an existing connection
+to the holder over IP or I2P before trying a new one. Queued requests and
+relay replies stay on the type of connection originally selected.
 
 ### Hide expired invitations from group and account lists
 

@@ -2,6 +2,7 @@ package org.qortium.data.arbitrary;
 
 import org.qortium.data.network.PeerData;
 import org.qortium.network.Peer;
+import org.qortium.network.PeerAddress;
 import org.qortium.network.PeerKey;
 import org.qortium.network.PeerList;
 
@@ -33,7 +34,16 @@ public class ArbitraryFileListResponseInfo extends ArbitraryRelayInfo {
         if (getPeerData() == null || holder == null || holder.isBlank())
             return null;
 
-        return handshakedPeers.resolve(PeerKey.of(getPeerData().getAddress(), holder));
+        PeerAddress address = getPeerData().getAddress();
+        Peer preferred = handshakedPeers.resolve(PeerKey.of(address, holder));
+        if (preferred != null)
+            return preferred;
+
+        // Duplicate connections are settled by node identity across both transports.
+        // Reuse a completed handshake before dialing. Queued chunks and relays
+        // still follow the transport of the peer actually selected.
+        PeerAddress.Kind other = address.isI2P() ? PeerAddress.Kind.IP : PeerAddress.Kind.I2P;
+        return handshakedPeers.resolve(new PeerKey(other, holder, null));
     }
 
     public void setRelayFallbackPeer(Peer sender) {

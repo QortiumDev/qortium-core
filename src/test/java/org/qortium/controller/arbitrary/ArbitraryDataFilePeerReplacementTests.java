@@ -19,6 +19,8 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class ArbitraryDataFilePeerReplacementTests extends Common {
+    private static final String I2P = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst.b32.i2p";
+
     private static class TestPeer extends Peer {
         TestPeer(String address, String id) {
             super(new PeerData(new PeerAddress(address)), Peer.NETWORKDATA);
@@ -125,9 +127,43 @@ public class ArbitraryDataFilePeerReplacementTests extends Common {
     }
 
     @Test
-    public void aMatchingNodeIdCannotSwitchTransports() {
+    public void directOfferCanUseAnExistingConnectionToTheHolderBeforeDialing() {
+        Peer advertised = peer(9101, null);
+        Peer neighbor = peer(9101, "neighbor");
+        Peer holder = new TestPeer(I2P, "holder");
+        var direct = new ArbitraryFileListResponseInfo("chunk", "resource", advertised,
+                "holder", 1L, 0L, 1, true);
+        var peers = new PeerList(List.of(neighbor, holder));
+        assertSame(holder, direct.getSource(peers));
+        assertNull(direct.getSource(new PeerList(List.of(neighbor, new TestPeer(I2P, "other")))));
+
+        // Once selected, queued work stays on the actual connection's transport.
+        var selected = new ArbitraryFileListResponseInfo("chunk", "resource", direct.getSource(peers),
+                "holder", 1L, 0L, 1, true);
+        var chunk = new PendingChunk(selected);
+        assertSame(holder, chunk.getAvailablePeers(peers).get(0));
+        assertTrue(chunk.getAvailablePeers(new PeerList(List.of(peer(9102, "holder")))).isEmpty());
+    }
+
+    @Test
+    public void directOfferPrefersItsAdvertisedTransportAndRequiresAnIdentity() {
+        Peer ip = peer(9102, "holder");
+        Peer i2p = new TestPeer(I2P, "holder");
+        var advertised = new TestPeer(I2P, null);
+        var direct = new ArbitraryFileListResponseInfo("chunk", "resource", advertised,
+                "holder", 1L, 0L, 1, true);
+        assertSame(ip, direct.getSource(new PeerList(List.of(ip))));
+        assertSame(i2p, direct.getSource(new PeerList(List.of(ip, i2p))));
+        assertSame(i2p, direct.getSource(new PeerList(List.of(i2p, ip))));
+        var unnamed = new ArbitraryFileListResponseInfo("chunk", "resource", advertised,
+                null, 1L, 0L, 1, true);
+        assertNull(unnamed.getSource(new PeerList(List.of(i2p))));
+    }
+
+    @Test
+    public void aRelayCannotSwitchTransports() {
         Peer ip = peer(9102, "sender");
-        Peer i2p = new TestPeer("abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst.b32.i2p", "sender");
+        Peer i2p = new TestPeer(I2P, "sender");
         assertNull(offer(ip).getSource(new PeerList(List.of(i2p))));
         assertNull(forward(i2p).getRequestingPeer(new PeerList(List.of(ip))));
         assertNotEquals(new RelayKey("chunk", ip), new RelayKey("chunk", i2p));
